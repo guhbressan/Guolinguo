@@ -71,6 +71,7 @@ analysis_benchmark.json
 .dart_tool/
 .flutter-plugins
 .flutter-plugins-dependencies
+.fvm/flutter_sdk
 **/generated_plugin_registrant.dart
 *.g.dart 
 *.freezed.dart
