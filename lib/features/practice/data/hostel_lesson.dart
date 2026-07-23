@@ -1,4 +1,5 @@
 import 'package:guolinguo/features/practice/domain/exercise.dart';
+import 'package:guolinguo/features/practice/domain/lesson.dart';
 
 const List<Exercise> hostelFluencyLesson = <Exercise>[
   Exercise(
@@ -97,3 +98,11 @@ const List<Exercise> hostelFluencyLesson = <Exercise>[
     expectedDuration: Duration(milliseconds: 5000),
   ),
 ];
+
+const Lesson hostelDemoLesson = Lesson(
+  id: 'hostel-demo',
+  topic: 'Conhecendo pessoas em um hostel',
+  title: 'Viagens e vida social',
+  level: 'Fluência avançada',
+  exercises: hostelFluencyLesson,
+);

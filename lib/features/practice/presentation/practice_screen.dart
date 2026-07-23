@@ -2,15 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:guolinguo/core/theme/app_theme.dart';
-import 'package:guolinguo/features/practice/data/hostel_lesson.dart';
 import 'package:guolinguo/features/practice/domain/exercise.dart';
+import 'package:guolinguo/features/practice/domain/lesson.dart';
 import 'package:guolinguo/features/practice/domain/speech_evaluation.dart';
 import 'package:guolinguo/features/practice/services/speech_evaluator.dart';
 import 'package:guolinguo/features/practice/services/speech_service.dart';
 import 'package:guolinguo/features/practice/services/voice_service.dart';
 
 class PracticeScreen extends StatefulWidget {
-  const PracticeScreen({super.key});
+  const PracticeScreen({required this.lesson, super.key});
+
+  final Lesson lesson;
 
   @override
   State<PracticeScreen> createState() => _PracticeScreenState();
@@ -25,10 +27,12 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
   int _index = 0;
   bool _speechAvailable = false;
+  bool _voiceReady = false;
   bool _initializing = true;
   bool _isListening = false;
   bool _isFinalizing = false;
-  bool _showTranslation = false;
+  bool _isPreparingAudio = false;
+  bool _showTranslation = true;
   bool _showSummary = false;
   String _recognizedText = '';
   String? _errorMessage;
@@ -36,7 +40,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
   DateTime? _startedAt;
   double _soundLevel = 0;
 
-  Exercise get _exercise => hostelFluencyLesson[_index];
+  Exercise get _exercise => widget.lesson.exercises[_index];
 
   @override
   void initState() {
@@ -51,9 +55,11 @@ class _PracticeScreenState extends State<PracticeScreen> {
       final bool available = await _speech.initialize();
       if (!mounted) return;
       setState(() {
+        _voiceReady = true;
         _speechAvailable = available;
         _initializing = false;
       });
+      _queueAutoPlay();
     } on Object {
       if (!mounted) return;
       setState(() {
@@ -67,8 +73,28 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
   Future<void> _playModel({required bool slowly}) async {
     if (_isListening) await _cancelAttempt();
-    setState(() => _errorMessage = null);
-    await _voice.speak(_exercise.text, slowly: slowly);
+    if (!_voiceReady) return;
+    setState(() {
+      _errorMessage = null;
+      _isPreparingAudio = true;
+    });
+    try {
+      await _voice.speak(_exercise.text, slowly: slowly);
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'Não foi possível reproduzir o áudio. Tente novamente.';
+      });
+    } finally {
+      if (mounted) setState(() => _isPreparingAudio = false);
+    }
+  }
+
+  void _queueAutoPlay() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_voiceReady || _isListening || _showSummary) return;
+      unawaited(_playModel(slowly: false));
+    });
   }
 
   Future<void> _startAttempt() async {
@@ -200,7 +226,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
   }
 
   void _continue() {
-    if (_index == hostelFluencyLesson.length - 1) {
+    if (_index == widget.lesson.exercises.length - 1) {
       setState(() => _showSummary = true);
       return;
     }
@@ -209,9 +235,10 @@ class _PracticeScreenState extends State<PracticeScreen> {
       _recognizedText = '';
       _evaluation = null;
       _errorMessage = null;
-      _showTranslation = false;
+      _showTranslation = true;
       _soundLevel = 0;
     });
+    _queueAutoPlay();
   }
 
   void _restartLesson() {
@@ -222,9 +249,10 @@ class _PracticeScreenState extends State<PracticeScreen> {
       _recognizedText = '';
       _evaluation = null;
       _errorMessage = null;
-      _showTranslation = false;
+      _showTranslation = true;
       _showSummary = false;
     });
+    _queueAutoPlay();
   }
 
   void _practiceReview() {
@@ -240,15 +268,16 @@ class _PracticeScreenState extends State<PracticeScreen> {
       _recognizedText = '';
       _evaluation = null;
       _errorMessage = null;
-      _showTranslation = false;
+      _showTranslation = true;
       _showSummary = false;
     });
+    _queueAutoPlay();
   }
 
   @override
   void dispose() {
     unawaited(_speech.cancel());
-    unawaited(_voice.stop());
+    unawaited(_voice.dispose());
     super.dispose();
   }
 
@@ -256,10 +285,12 @@ class _PracticeScreenState extends State<PracticeScreen> {
   Widget build(BuildContext context) {
     if (_showSummary) {
       return _SummaryView(
+        lesson: widget.lesson,
         results: _results,
         reviewItems: _reviewItems,
         onRestart: _restartLesson,
         onReview: _practiceReview,
+        onNewTopic: () => Navigator.of(context).pop(),
       );
     }
 
@@ -276,7 +307,12 @@ class _PracticeScreenState extends State<PracticeScreen> {
         child: SafeArea(
           child: Column(
             children: <Widget>[
-              _Header(current: _index + 1, total: hostelFluencyLesson.length),
+              _Header(
+                current: _index + 1,
+                total: widget.lesson.exercises.length,
+                topic: widget.lesson.topic,
+                onBack: () => Navigator.of(context).pop(),
+              ),
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
@@ -284,6 +320,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
                     children: <Widget>[
                       _ExerciseCard(
                         exercise: _exercise,
+                        usesAiVoice: _voice.hasAiVoice,
+                        isPreparingAudio: _isPreparingAudio,
                         showTranslation: _showTranslation,
                         onToggleTranslation: () {
                           setState(() => _showTranslation = !_showTranslation);
@@ -324,7 +362,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
                                 onPressed: _continue,
                                 icon: const Icon(Icons.arrow_forward_rounded),
                                 label: Text(
-                                  _index == hostelFluencyLesson.length - 1
+                                  _index == widget.lesson.exercises.length - 1
                                       ? 'Ver resultado'
                                       : 'Continuar',
                                 ),
@@ -345,10 +383,17 @@ class _PracticeScreenState extends State<PracticeScreen> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.current, required this.total});
+  const _Header({
+    required this.current,
+    required this.total,
+    required this.topic,
+    required this.onBack,
+  });
 
   final int current;
   final int total;
+  final String topic;
+  final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -358,6 +403,13 @@ class _Header extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
+              IconButton(
+                onPressed: onBack,
+                tooltip: 'Escolher outro tema',
+                icon: const Icon(Icons.arrow_back_rounded),
+                color: AppColors.primaryDark,
+              ),
+              const SizedBox(width: 4),
               Container(
                 width: 42,
                 height: 42,
@@ -371,11 +423,11 @@ class _Header extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text(
+                    const Text(
                       'Guolinguo',
                       style: TextStyle(
                         color: AppColors.ink,
@@ -384,8 +436,13 @@ class _Header extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'Hostel • Fluência avançada',
-                      style: TextStyle(color: AppColors.mutedInk, fontSize: 13),
+                      topic,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.mutedInk,
+                        fontSize: 13,
+                      ),
                     ),
                   ],
                 ),
@@ -418,6 +475,8 @@ class _Header extends StatelessWidget {
 class _ExerciseCard extends StatelessWidget {
   const _ExerciseCard({
     required this.exercise,
+    required this.usesAiVoice,
+    required this.isPreparingAudio,
     required this.showTranslation,
     required this.onToggleTranslation,
     required this.onPlayNormal,
@@ -425,6 +484,8 @@ class _ExerciseCard extends StatelessWidget {
   });
 
   final Exercise exercise;
+  final bool usesAiVoice;
+  final bool isPreparingAudio;
   final bool showTranslation;
   final VoidCallback onToggleTranslation;
   final VoidCallback onPlayNormal;
@@ -515,6 +576,32 @@ class _ExerciseCard extends StatelessWidget {
               child: const Text('Ocultar tradução'),
             ),
           const Divider(height: 30),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Icon(
+                usesAiVoice
+                    ? Icons.auto_awesome_rounded
+                    : Icons.phone_android_rounded,
+                size: 15,
+                color: AppColors.mutedInk,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                isPreparingAudio
+                    ? 'Preparando o áudio...'
+                    : usesAiVoice
+                    ? 'Voz por IA • fallback do aparelho'
+                    : 'Melhor voz disponível no aparelho',
+                style: const TextStyle(
+                  color: AppColors.mutedInk,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           Row(
             children: <Widget>[
               Expanded(
@@ -772,16 +859,20 @@ class _EvaluationCard extends StatelessWidget {
 
 class _SummaryView extends StatelessWidget {
   const _SummaryView({
+    required this.lesson,
     required this.results,
     required this.reviewItems,
     required this.onRestart,
     required this.onReview,
+    required this.onNewTopic,
   });
 
+  final Lesson lesson;
   final Map<int, SpeechEvaluation> results;
   final Set<int> reviewItems;
   final VoidCallback onRestart;
   final VoidCallback onReview;
+  final VoidCallback onNewTopic;
 
   int get _average {
     if (results.isEmpty) return 0;
@@ -828,9 +919,10 @@ class _SummaryView extends StatelessWidget {
                   style: Theme.of(context).textTheme.headlineMedium,
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  'Inglês avançado • Viagens e vida social',
-                  style: TextStyle(color: AppColors.mutedInk),
+                Text(
+                  'Inglês avançado • ${lesson.topic}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: AppColors.mutedInk),
                 ),
                 const SizedBox(height: 26),
                 Row(
@@ -845,7 +937,7 @@ class _SummaryView extends StatelessWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: _MetricCard(
-                        value: '${results.length}/10',
+                        value: '${results.length}/${lesson.exercises.length}',
                         label: 'praticadas',
                         color: AppColors.accent,
                       ),
@@ -898,7 +990,7 @@ class _SummaryView extends StatelessWidget {
                                 const SizedBox(width: 9),
                                 Expanded(
                                   child: Text(
-                                    hostelFluencyLesson[index].text,
+                                    lesson.exercises[index].text,
                                     style: const TextStyle(
                                       color: AppColors.ink,
                                       height: 1.35,
@@ -928,6 +1020,15 @@ class _SummaryView extends StatelessWidget {
                     onPressed: onRestart,
                     icon: const Icon(Icons.restart_alt_rounded),
                     label: const Text('Recomeçar prática'),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton.icon(
+                    onPressed: onNewTopic,
+                    icon: const Icon(Icons.tune_rounded),
+                    label: const Text('Escolher outro tema'),
                   ),
                 ),
               ],

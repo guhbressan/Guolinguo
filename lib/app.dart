@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:guolinguo/core/theme/app_theme.dart';
-import 'package:guolinguo/features/practice/presentation/practice_screen.dart';
+import 'package:guolinguo/features/practice/presentation/topic_screen.dart';
 
 class GuolinguoApp extends StatelessWidget {
   const GuolinguoApp({super.key});
@@ -11,7 +11,7 @@ class GuolinguoApp extends StatelessWidget {
       title: 'Guolinguo',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
-      home: const PracticeScreen(),
+      home: const TopicScreen(),
     );
   }
 }
