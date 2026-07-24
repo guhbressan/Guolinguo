@@ -2,33 +2,76 @@
 
 Aplicativo móvel de speaking e fluência por repetição guiada:
 
-**ouvir → visualizar → compreender → repetir → avaliar → revisar**
+**escolher tema → ouvir → visualizar → compreender → repetir → avaliar → revisar**
 
-O primeiro protótipo foi desenhado para um usuário brasileiro que já fala
-inglês e quer melhorar ritmo, naturalidade e confiança em situações reais.
+O protótipo foi desenhado para brasileiros que já falam inglês e querem
+melhorar ritmo, naturalidade e confiança. A IA cria uma prática sobre o tema
+escolhido; ela não conduz conversa livre durante o exercício.
 
-## Primeiro módulo
+## Versão 0.3
 
-- Inglês avançado
-- Viagens e vida social
-- Conhecendo pessoas em um hostel
-- 10 frases naturais
-- Tradução em português disponível, mas oculta por padrão
-- Transcrição fonética e dica de ritmo
-- Áudio normal e lento por TTS do aparelho
-- Reconhecimento de fala em inglês
-- Avaliação local de correspondência, completude e duração
-- Repetição ilimitada, avanço livre e resumo de revisão
+- Tela inicial pergunta o tema da prática.
+- Botão `+ Temas` abre a pesquisa sem sair da prática atual.
+- Sugestões rápidas de tecnologia, viagens, vida social, trabalho e outros.
+- Geração de 100 exercícios estruturados por IA em cinco blocos internos.
+- Tela de carregamento dedicada enquanto o novo lote é preparado.
+- Frase em inglês, tradução pt-BR, contexto e dica de fluência.
+- Tradução sempre visível no lugar da transcrição fonética.
+- Áudio reproduzido automaticamente uma única vez ao entrar em cada exercício.
+- Botões de áudio normal e lento continuam disponíveis para repetição.
+- Voz natural `marin` por IA, com áudio normal e lento.
+- Seleção da melhor voz inglesa instalada no aparelho como contingência.
+- Microfone, transcrição, avaliação local, repetição e revisão.
+- Demonstração de hostel disponível quando o servidor ainda não foi ligado.
 
-## Limites conhecidos do protótipo
+## Arquitetura segura
 
-A avaliação desta versão usa a transcrição produzida pelo reconhecedor nativo
-do celular. Ela é útil para validar o fluxo e encontrar palavras omitidas, mas
-não substitui uma análise fonética por fonema. A gravação e reprodução da
-própria voz entrarão na próxima integração, junto com um avaliador de áudio
-capaz de receber o arquivo gravado.
+```text
+Flutter no celular
+    ├── POST /api/lessons  → textos estruturados
+    └── POST /api/speech   → áudio MP3 natural
+              │
+              ▼
+Servidor Guolinguo
+    └── OpenAI API
+```
 
-## Executar
+A chave `OPENAI_API_KEY` existe apenas no servidor. Ela nunca deve ser incluída
+no APK, no código Flutter ou em `--dart-define`.
+
+Modelos padrão:
+
+- Conteúdo: `gpt-5.6-sol`
+- Voz: `gpt-4o-mini-tts`
+- Voz escolhida: `marin`
+
+O servidor permite alterar os modelos por variáveis de ambiente.
+Ele também aplica um limite básico de solicitações. Antes de abrir o produto ao
+público, adicione autenticação de usuários e limites por conta no provedor de
+hospedagem.
+
+## Executar o servidor
+
+Requisitos: Node.js 20 ou superior e uma chave da OpenAI Platform.
+
+```bash
+cd server
+cp .env.example .env
+# Edite .env e preencha OPENAI_API_KEY
+npm test
+npm run dev
+```
+
+Verificação:
+
+```bash
+curl http://localhost:8787/health
+```
+
+Para o celular, publique o servidor com HTTPS. Não exponha a chave no
+aplicativo.
+
+## Executar o aplicativo
 
 Requisitos:
 
@@ -41,18 +84,33 @@ Requisitos:
 flutter pub get
 flutter analyze
 flutter test
-flutter run
+flutter run \
+  --dart-define=GUOLINGUO_API_BASE_URL=https://seu-servidor.example
 ```
 
-Para gerar um APK de teste:
+Para gerar o APK:
 
 ```bash
-flutter build apk --debug
+flutter build apk --debug \
+  --dart-define=GUOLINGUO_API_BASE_URL=https://seu-servidor.example
 ```
 
-O arquivo será criado em:
+Sem `GUOLINGUO_API_BASE_URL`, o aplicativo abre normalmente e oferece a
+demonstração de hostel, mas a geração dinâmica por tema fica desabilitada.
 
-`build/app/outputs/flutter-apk/app-debug.apk`
+No GitHub Actions, defina a variável de repositório
+`GUOLINGUO_API_BASE_URL`; o workflow usará esse endereço no APK.
+
+## Validação
+
+```bash
+flutter analyze
+flutter test
+npm test --prefix server
+```
+
+O workflow `Android APK` executa as validações e publica o artefato com versão
+no nome, como `Guolinguo-v0.3-Poco-X7`.
 
 ## Estrutura
 
@@ -60,19 +118,19 @@ O arquivo será criado em:
 lib/
 ├── core/theme/
 └── features/practice/
-    ├── data/          # conteúdo da primeira trilha
-    ├── domain/        # exercício e resultado
-    ├── presentation/  # prática e resumo
-    └── services/      # áudio, reconhecimento e avaliação
+    ├── data/
+    ├── domain/
+    ├── presentation/
+    └── services/
+server/
+├── src/
+└── test/
 ```
-
-## CI
-
-O workflow `Android APK` executa análise estática, testes e build do APK. O
-artefato gerado se chama `guolinguo-poco-x7-debug`.
 
 ## Origem e licença
 
 O bootstrap Flutter foi derivado de
 [`j-j-gajjar/pronunciation_flutter_app`](https://github.com/j-j-gajjar/pronunciation_flutter_app).
 Consulte [NOTICE.md](NOTICE.md) e [LICENSE](LICENSE).
+
+O aplicativo informa ao usuário quando o áudio é uma voz gerada por IA.
