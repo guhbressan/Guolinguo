@@ -8,14 +8,17 @@ O protótipo foi desenhado para brasileiros que já falam inglês e querem
 melhorar ritmo, naturalidade e confiança. A IA cria uma prática sobre o tema
 escolhido; ela não conduz conversa livre durante o exercício.
 
-## Versão 0.2
+## Versão 0.3
 
 - Tela inicial pergunta o tema da prática.
+- Botão `+ Temas` abre a pesquisa sem sair da prática atual.
 - Sugestões rápidas de tecnologia, viagens, vida social, trabalho e outros.
-- Geração de 10 exercícios estruturados por IA.
-- Frase em inglês, tradução pt-BR, IPA, contexto e dica de fluência.
-- Tradução aberta por padrão.
-- Áudio reproduzido automaticamente ao entrar em cada exercício.
+- Geração de 100 exercícios estruturados por IA em cinco blocos internos.
+- Tela de carregamento dedicada enquanto o novo lote é preparado.
+- Frase em inglês, tradução pt-BR, contexto e dica de fluência.
+- Tradução sempre visível no lugar da transcrição fonética.
+- Áudio reproduzido automaticamente uma única vez ao entrar em cada exercício.
+- Botões de áudio normal e lento continuam disponíveis para repetição.
 - Voz natural `marin` por IA, com áudio normal e lento.
 - Seleção da melhor voz inglesa instalada no aparelho como contingência.
 - Microfone, transcrição, avaliação local, repetição e revisão.
@@ -106,8 +109,8 @@ flutter test
 npm test --prefix server
 ```
 
-O workflow `Android APK` executa as validações e publica o artefato
-`guolinguo-poco-x7-debug`.
+O workflow `Android APK` executa as validações e publica o artefato com versão
+no nome, como `Guolinguo-v0.3-Poco-X7`.
 
 ## Estrutura
 

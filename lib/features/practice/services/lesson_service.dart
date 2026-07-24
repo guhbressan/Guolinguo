@@ -28,7 +28,7 @@ class LessonService {
 
   Future<Lesson> generate({
     required String topic,
-    int exerciseCount = 10,
+    int exerciseCount = 100,
   }) async {
     final String normalizedTopic = topic.trim();
     if (normalizedTopic.length < 3) {
@@ -58,11 +58,9 @@ class LessonService {
       );
 
       final HttpClientResponse response = await request.close().timeout(
-        const Duration(seconds: 75),
-      );
-      final String responseBody = await response
-          .transform(utf8.decoder)
-          .join();
+            const Duration(minutes: 3),
+          );
+      final String responseBody = await response.transform(utf8.decoder).join();
 
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw LessonGenerationException(_messageFromError(responseBody));

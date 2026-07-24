@@ -44,6 +44,7 @@ class _TopicScreenState extends State<TopicScreen> {
     try {
       final Lesson lesson = await _lessonService.generate(
         topic: _topicController.text,
+        exerciseCount: 100,
       );
       if (!mounted) return;
       await _openLesson(lesson);
@@ -133,9 +134,9 @@ class _TopicScreenState extends State<TopicScreen> {
                 Text(
                   'Sobre o que você\nquer praticar hoje?',
                   style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    fontSize: 34,
-                    height: 1.08,
-                  ),
+                        fontSize: 34,
+                        height: 1.08,
+                      ),
                 ),
                 const SizedBox(height: 12),
                 const Text(
@@ -255,7 +256,7 @@ class _TopicScreenState extends State<TopicScreen> {
                           label: Text(
                             _isGenerating
                                 ? 'Criando sua prática...'
-                                : 'Criar prática com IA',
+                                : 'Gerar 100 exercícios',
                           ),
                         ),
                       ),
@@ -311,7 +312,7 @@ class _SessionDetails extends StatelessWidget {
           SizedBox(height: 12),
           _DetailRow(
             icon: Icons.speed_rounded,
-            text: 'Inglês avançado • 10 exercícios',
+            text: 'Inglês avançado • 100 exercícios',
           ),
         ],
       ),

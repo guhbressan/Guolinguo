@@ -31,7 +31,7 @@ export function createHandler({ openAIService }) {
       if (request.method === "POST" && url.pathname === "/api/lessons") {
         const body = await readJson(request);
         const topic = requiredText(body.topic, "tema", 3, 80);
-        const exerciseCount = integerInRange(body.exerciseCount ?? 10, 5, 12);
+        const exerciseCount = integerInRange(body.exerciseCount ?? 100, 5, 100);
         const lesson = await openAIService.generateLesson({
           topic,
           level: body.level === "advanced" ? "advanced" : "advanced",

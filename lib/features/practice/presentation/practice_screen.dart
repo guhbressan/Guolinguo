@@ -5,6 +5,7 @@ import 'package:guolinguo/core/theme/app_theme.dart';
 import 'package:guolinguo/features/practice/domain/exercise.dart';
 import 'package:guolinguo/features/practice/domain/lesson.dart';
 import 'package:guolinguo/features/practice/domain/speech_evaluation.dart';
+import 'package:guolinguo/features/practice/services/lesson_service.dart';
 import 'package:guolinguo/features/practice/services/speech_evaluator.dart';
 import 'package:guolinguo/features/practice/services/speech_service.dart';
 import 'package:guolinguo/features/practice/services/voice_service.dart';
@@ -20,11 +21,13 @@ class PracticeScreen extends StatefulWidget {
 
 class _PracticeScreenState extends State<PracticeScreen> {
   final SpeechEvaluator _evaluator = const SpeechEvaluator();
+  final LessonService _lessonService = LessonService();
   final VoiceService _voice = VoiceService();
   late final SpeechService _speech;
   final Map<int, SpeechEvaluation> _results = <int, SpeechEvaluation>{};
   final Set<int> _reviewItems = <int>{};
 
+  late Lesson _lesson;
   int _index = 0;
   bool _speechAvailable = false;
   bool _voiceReady = false;
@@ -32,19 +35,23 @@ class _PracticeScreenState extends State<PracticeScreen> {
   bool _isListening = false;
   bool _isFinalizing = false;
   bool _isPreparingAudio = false;
-  bool _showTranslation = true;
   bool _showSummary = false;
+  bool _isGeneratingTopic = false;
   String _recognizedText = '';
   String? _errorMessage;
+  String? _generatingTopic;
+  String? _autoPlayedExerciseKey;
+  int _generationToken = 0;
   SpeechEvaluation? _evaluation;
   DateTime? _startedAt;
   double _soundLevel = 0;
 
-  Exercise get _exercise => widget.lesson.exercises[_index];
+  Exercise get _exercise => _lesson.exercises[_index];
 
   @override
   void initState() {
     super.initState();
+    _lesson = widget.lesson;
     _speech = SpeechService(onStatus: _onSpeechStatus, onError: _onSpeechError);
     unawaited(_initializeServices());
   }
@@ -93,8 +100,79 @@ class _PracticeScreenState extends State<PracticeScreen> {
   void _queueAutoPlay() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_voiceReady || _isListening || _showSummary) return;
+      final String exerciseKey = '${_lesson.id}:$_index';
+      if (_autoPlayedExerciseKey == exerciseKey) return;
+      _autoPlayedExerciseKey = exerciseKey;
       unawaited(_playModel(slowly: false));
     });
+  }
+
+  Future<void> _chooseTopic() async {
+    final String? topic = await showDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      builder: (BuildContext context) => const _TopicSearchDialog(),
+    );
+    if (topic == null || !mounted) return;
+    await _generateTopic(topic);
+  }
+
+  Future<void> _generateTopic(String topic) async {
+    await _cancelAttempt();
+    await _voice.stop();
+    final int token = ++_generationToken;
+    setState(() {
+      _isGeneratingTopic = true;
+      _generatingTopic = topic;
+      _errorMessage = null;
+    });
+
+    try {
+      final Lesson lesson = await _lessonService.generate(
+        topic: topic,
+        exerciseCount: 100,
+      );
+      if (!mounted || token != _generationToken) return;
+      setState(() {
+        _lesson = lesson;
+        _index = 0;
+        _results.clear();
+        _reviewItems.clear();
+        _recognizedText = '';
+        _evaluation = null;
+        _errorMessage = null;
+        _showSummary = false;
+        _isGeneratingTopic = false;
+        _generatingTopic = null;
+        _autoPlayedExerciseKey = null;
+      });
+      _queueAutoPlay();
+    } on LessonGenerationException catch (error) {
+      if (!mounted || token != _generationToken) return;
+      setState(() {
+        _isGeneratingTopic = false;
+        _generatingTopic = null;
+      });
+      _showGenerationError(error.message);
+    }
+  }
+
+  void _cancelTopicGeneration() {
+    _generationToken += 1;
+    setState(() {
+      _isGeneratingTopic = false;
+      _generatingTopic = null;
+    });
+  }
+
+  void _showGenerationError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        action: SnackBarAction(label: 'Tentar', onPressed: _chooseTopic),
+      ),
+    );
   }
 
   Future<void> _startAttempt() async {
@@ -226,7 +304,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
   }
 
   void _continue() {
-    if (_index == widget.lesson.exercises.length - 1) {
+    if (_index == _lesson.exercises.length - 1) {
       setState(() => _showSummary = true);
       return;
     }
@@ -235,7 +313,6 @@ class _PracticeScreenState extends State<PracticeScreen> {
       _recognizedText = '';
       _evaluation = null;
       _errorMessage = null;
-      _showTranslation = true;
       _soundLevel = 0;
     });
     _queueAutoPlay();
@@ -249,8 +326,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
       _recognizedText = '';
       _evaluation = null;
       _errorMessage = null;
-      _showTranslation = true;
       _showSummary = false;
+      _autoPlayedExerciseKey = null;
     });
     _queueAutoPlay();
   }
@@ -268,8 +345,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
       _recognizedText = '';
       _evaluation = null;
       _errorMessage = null;
-      _showTranslation = true;
       _showSummary = false;
+      _autoPlayedExerciseKey = null;
     });
     _queueAutoPlay();
   }
@@ -283,14 +360,21 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isGeneratingTopic) {
+      return _TopicLoadingView(
+        topic: _generatingTopic ?? '',
+        onCancel: _cancelTopicGeneration,
+      );
+    }
+
     if (_showSummary) {
       return _SummaryView(
-        lesson: widget.lesson,
+        lesson: _lesson,
         results: _results,
         reviewItems: _reviewItems,
         onRestart: _restartLesson,
         onReview: _practiceReview,
-        onNewTopic: () => Navigator.of(context).pop(),
+        onNewTopic: _chooseTopic,
       );
     }
 
@@ -309,9 +393,9 @@ class _PracticeScreenState extends State<PracticeScreen> {
             children: <Widget>[
               _Header(
                 current: _index + 1,
-                total: widget.lesson.exercises.length,
-                topic: widget.lesson.topic,
-                onBack: () => Navigator.of(context).pop(),
+                total: _lesson.exercises.length,
+                topic: _lesson.topic,
+                onChooseTopic: _chooseTopic,
               ),
               Expanded(
                 child: SingleChildScrollView(
@@ -322,10 +406,6 @@ class _PracticeScreenState extends State<PracticeScreen> {
                         exercise: _exercise,
                         usesAiVoice: _voice.hasAiVoice,
                         isPreparingAudio: _isPreparingAudio,
-                        showTranslation: _showTranslation,
-                        onToggleTranslation: () {
-                          setState(() => _showTranslation = !_showTranslation);
-                        },
                         onPlayNormal: () => _playModel(slowly: false),
                         onPlaySlow: () => _playModel(slowly: true),
                       ),
@@ -362,7 +442,7 @@ class _PracticeScreenState extends State<PracticeScreen> {
                                 onPressed: _continue,
                                 icon: const Icon(Icons.arrow_forward_rounded),
                                 label: Text(
-                                  _index == widget.lesson.exercises.length - 1
+                                  _index == _lesson.exercises.length - 1
                                       ? 'Ver resultado'
                                       : 'Continuar',
                                 ),
@@ -382,18 +462,324 @@ class _PracticeScreenState extends State<PracticeScreen> {
   }
 }
 
+class _TopicSearchDialog extends StatefulWidget {
+  const _TopicSearchDialog();
+
+  @override
+  State<_TopicSearchDialog> createState() => _TopicSearchDialogState();
+}
+
+class _TopicSearchDialogState extends State<_TopicSearchDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  bool get _isValid => _controller.text.trim().length >= 3;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (!_isValid) return;
+    Navigator.of(context).pop(_controller.text.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              'Criar prática por tema',
+              textAlign: TextAlign.center,
+              style: Theme.of(
+                context,
+              ).textTheme.headlineMedium?.copyWith(fontSize: 26),
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              'Digite o assunto que você quer praticar.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.mutedInk, fontSize: 16),
+            ),
+            const SizedBox(height: 22),
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              maxLength: 80,
+              textInputAction: TextInputAction.done,
+              onChanged: (_) => setState(() {}),
+              onSubmitted: (_) => _submit(),
+              decoration: InputDecoration(
+                hintText: 'Ex.: entrevista de emprego',
+                counterText: '',
+                prefixIcon: const Icon(Icons.search_rounded, size: 28),
+                filled: true,
+                fillColor: const Color(0xFFF9F9FF),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  borderSide: const BorderSide(color: Color(0xFFD5D4FA)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  borderSide: const BorderSide(color: Color(0xFFD5D4FA)),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _isValid ? _submit : null,
+                icon: const Icon(Icons.auto_awesome_rounded),
+                label: const Text('Gerar 100 exercícios'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancelar'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TopicLoadingView extends StatelessWidget {
+  const _TopicLoadingView({required this.topic, required this.onCancel});
+
+  final String topic;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: <Color>[Color(0xFFEDEDFE), AppColors.background],
+            stops: <double>[0, 0.72],
+          ),
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 22, 24, 28),
+            child: Column(
+              children: <Widget>[
+                const _LoadingBrandHeader(),
+                const SizedBox(height: 34),
+                Expanded(
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(24, 30, 24, 24),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(30),
+                      boxShadow: const <BoxShadow>[
+                        BoxShadow(
+                          color: Color(0x140E1835),
+                          blurRadius: 26,
+                          offset: Offset(0, 10),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      children: <Widget>[
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF0EFFF),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            child: Text(
+                              'NOVO TEMA',
+                              style: TextStyle(
+                                color: AppColors.primaryDark,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.4,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                        Text(
+                          'Preparando sua prática',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(
+                            context,
+                          ).textTheme.headlineMedium?.copyWith(fontSize: 28),
+                        ),
+                        const SizedBox(height: 18),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF3F2FF),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              const Icon(
+                                Icons.search_rounded,
+                                color: AppColors.primary,
+                              ),
+                              const SizedBox(width: 9),
+                              Flexible(
+                                child: Text(
+                                  topic,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: AppColors.primaryDark,
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        const Text(
+                          'A IA está criando um novo lote com\n'
+                          '100 exercícios para você.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: AppColors.ink,
+                            fontSize: 17,
+                            height: 1.4,
+                          ),
+                        ),
+                        const Spacer(),
+                        const SizedBox(
+                          width: 122,
+                          height: 122,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 10,
+                            color: AppColors.primary,
+                            backgroundColor: Color(0xFFE8E8FD),
+                          ),
+                        ),
+                        const SizedBox(height: 28),
+                        const Text(
+                          'Gerando perguntas e traduções...',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: AppColors.ink,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        const Text(
+                          'Os áudios serão preparados automaticamente '
+                          'durante a prática.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: AppColors.mutedInk,
+                            height: 1.35,
+                          ),
+                        ),
+                        const Spacer(),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton(
+                            onPressed: onCancel,
+                            child: const Text('Cancelar'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LoadingBrandHeader extends StatelessWidget {
+  const _LoadingBrandHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: <Widget>[
+        Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: AppColors.primary,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: const Icon(
+            Icons.record_voice_over_rounded,
+            color: Colors.white,
+            size: 27,
+          ),
+        ),
+        const SizedBox(width: 13),
+        const Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'Guolinguo',
+                style: TextStyle(
+                  color: AppColors.ink,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              Text(
+                'Fluência avançada',
+                style: TextStyle(color: AppColors.mutedInk, fontSize: 13),
+              ),
+            ],
+          ),
+        ),
+        FilledButton.icon(
+          onPressed: null,
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Temas'),
+        ),
+      ],
+    );
+  }
+}
+
 class _Header extends StatelessWidget {
   const _Header({
     required this.current,
     required this.total,
     required this.topic,
-    required this.onBack,
+    required this.onChooseTopic,
   });
 
   final int current;
   final int total;
   final String topic;
-  final VoidCallback onBack;
+  final VoidCallback onChooseTopic;
 
   @override
   Widget build(BuildContext context) {
@@ -403,13 +789,6 @@ class _Header extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              IconButton(
-                onPressed: onBack,
-                tooltip: 'Escolher outro tema',
-                icon: const Icon(Icons.arrow_back_rounded),
-                color: AppColors.primaryDark,
-              ),
-              const SizedBox(width: 4),
               Container(
                 width: 42,
                 height: 42,
@@ -447,12 +826,28 @@ class _Header extends StatelessWidget {
                   ],
                 ),
               ),
-              Text(
-                '$current/$total',
-                style: const TextStyle(
-                  color: AppColors.primaryDark,
-                  fontWeight: FontWeight.w800,
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: <Widget>[
+                  OutlinedButton.icon(
+                    onPressed: onChooseTopic,
+                    icon: const Icon(Icons.add_rounded, size: 20),
+                    label: const Text('Temas'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 42),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      backgroundColor: Colors.white.withValues(alpha: 0.72),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '$current/$total',
+                    style: const TextStyle(
+                      color: AppColors.primaryDark,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -477,8 +872,6 @@ class _ExerciseCard extends StatelessWidget {
     required this.exercise,
     required this.usesAiVoice,
     required this.isPreparingAudio,
-    required this.showTranslation,
-    required this.onToggleTranslation,
     required this.onPlayNormal,
     required this.onPlaySlow,
   });
@@ -486,8 +879,6 @@ class _ExerciseCard extends StatelessWidget {
   final Exercise exercise;
   final bool usesAiVoice;
   final bool isPreparingAudio;
-  final bool showTranslation;
-  final VoidCallback onToggleTranslation;
   final VoidCallback onPlayNormal;
   final VoidCallback onPlaySlow;
 
@@ -540,86 +931,23 @@ class _ExerciseCard extends StatelessWidget {
             ).textTheme.headlineMedium?.copyWith(fontSize: 28),
           ),
           const SizedBox(height: 12),
-          Text(
-            exercise.phonetic,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.mutedInk,
-              fontSize: 15,
-              height: 1.4,
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF3F2FF),
+              borderRadius: BorderRadius.circular(14),
             ),
-          ),
-          const SizedBox(height: 14),
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 180),
-            child: showTranslation
-                ? Text(
-                    exercise.translation,
-                    key: const ValueKey<String>('translation'),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: AppColors.primaryDark,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  )
-                : TextButton.icon(
-                    key: const ValueKey<String>('translation-button'),
-                    onPressed: onToggleTranslation,
-                    icon: const Icon(Icons.translate_rounded, size: 18),
-                    label: const Text('Mostrar tradução'),
-                  ),
-          ),
-          if (showTranslation)
-            TextButton(
-              onPressed: onToggleTranslation,
-              child: const Text('Ocultar tradução'),
+            child: Text(
+              exercise.translation,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: AppColors.primaryDark,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                height: 1.35,
+              ),
             ),
-          const Divider(height: 30),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              Icon(
-                usesAiVoice
-                    ? Icons.auto_awesome_rounded
-                    : Icons.phone_android_rounded,
-                size: 15,
-                color: AppColors.mutedInk,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                isPreparingAudio
-                    ? 'Preparando o áudio...'
-                    : usesAiVoice
-                    ? 'Voz por IA • fallback do aparelho'
-                    : 'Melhor voz disponível no aparelho',
-                style: const TextStyle(
-                  color: AppColors.mutedInk,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: onPlayNormal,
-                  icon: const Icon(Icons.volume_up_rounded),
-                  label: const Text('Ouvir'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: onPlaySlow,
-                  icon: const Icon(Icons.slow_motion_video_rounded),
-                  label: const Text('Lento'),
-                ),
-              ),
-            ],
           ),
           const SizedBox(height: 14),
           Container(
@@ -649,6 +977,52 @@ class _ExerciseCard extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+          const Divider(height: 30),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Icon(
+                usesAiVoice
+                    ? Icons.auto_awesome_rounded
+                    : Icons.phone_android_rounded,
+                size: 15,
+                color: AppColors.mutedInk,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                isPreparingAudio
+                    ? 'Preparando o áudio...'
+                    : usesAiVoice
+                        ? 'Voz por IA • fallback do aparelho'
+                        : 'Melhor voz disponível no aparelho',
+                style: const TextStyle(
+                  color: AppColors.mutedInk,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onPlayNormal,
+                  icon: const Icon(Icons.volume_up_rounded),
+                  label: const Text('Ouvir'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: onPlaySlow,
+                  icon: const Icon(Icons.slow_motion_video_rounded),
+                  label: const Text('Lento'),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -697,10 +1071,10 @@ class _MicrophonePanel extends StatelessWidget {
             initializing
                 ? 'Preparando o microfone...'
                 : isListening
-                ? 'Ouvindo — fale a frase completa'
-                : speechAvailable
-                ? 'Toque no microfone e repita'
-                : 'Reconhecimento de voz indisponível',
+                    ? 'Ouvindo — fale a frase completa'
+                    : speechAvailable
+                        ? 'Toque no microfone e repita'
+                        : 'Reconhecimento de voz indisponível',
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: AppColors.ink,
@@ -718,14 +1092,13 @@ class _MicrophonePanel extends StatelessWidget {
                 onPressed: initializing || !speechAvailable
                     ? null
                     : isListening
-                    ? onStop
-                    : onStart,
+                        ? onStop
+                        : onStart,
                 style: FilledButton.styleFrom(
                   padding: EdgeInsets.zero,
                   shape: const CircleBorder(),
-                  backgroundColor: isListening
-                      ? AppColors.danger
-                      : AppColors.primary,
+                  backgroundColor:
+                      isListening ? AppColors.danger : AppColors.primary,
                 ),
                 child: Icon(
                   isListening ? Icons.stop_rounded : Icons.mic_rounded,
@@ -796,12 +1169,12 @@ class _EvaluationCard extends StatelessWidget {
   final SpeechEvaluation evaluation;
 
   Color get _color => switch (evaluation.level) {
-    EvaluationLevel.excellent => AppColors.accent,
-    EvaluationLevel.veryGood => const Color(0xFF2E8BCE),
-    EvaluationLevel.good => AppColors.primary,
-    EvaluationLevel.needsWork => AppColors.warning,
-    EvaluationLevel.tryAgain => AppColors.danger,
-  };
+        EvaluationLevel.excellent => AppColors.accent,
+        EvaluationLevel.veryGood => const Color(0xFF2E8BCE),
+        EvaluationLevel.good => AppColors.primary,
+        EvaluationLevel.needsWork => AppColors.warning,
+        EvaluationLevel.tryAgain => AppColors.danger,
+      };
 
   @override
   Widget build(BuildContext context) {

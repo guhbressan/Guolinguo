@@ -3,7 +3,7 @@ description: Prática oral guiada de inglês com áudio, repetição e avaliaç�
 
 publish_to: "none" # Remove this line if you wish to publish to pub.dev
 
-version: 0.2.0+2
+version: 0.3.0+3
 
 environment:
   sdk: ">=3.3.0 <4.0.0"

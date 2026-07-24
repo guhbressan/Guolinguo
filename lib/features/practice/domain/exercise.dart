@@ -3,10 +3,10 @@ class Exercise {
     required this.id,
     required this.text,
     required this.translation,
-    required this.phonetic,
     required this.context,
     required this.focus,
     required this.expectedDuration,
+    this.phonetic = '',
   });
 
   final String id;
@@ -22,7 +22,7 @@ class Exercise {
       id: _requiredString(json, 'id'),
       text: _requiredString(json, 'text'),
       translation: _requiredString(json, 'translation'),
-      phonetic: _requiredString(json, 'phonetic'),
+      phonetic: _optionalString(json, 'phonetic'),
       context: _requiredString(json, 'context'),
       focus: _requiredString(json, 'focus'),
       expectedDuration: Duration(
@@ -37,6 +37,11 @@ class Exercise {
       throw FormatException('Campo inválido no exercício: $key');
     }
     return value.trim();
+  }
+
+  static String _optionalString(Map<String, dynamic> json, String key) {
+    final Object? value = json[key];
+    return value is String ? value.trim() : '';
   }
 
   static int _requiredPositiveInt(Map<String, dynamic> json, String key) {

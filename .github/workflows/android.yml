@@ -51,9 +51,14 @@ jobs:
           flutter build apk --debug
           --dart-define="GUOLINGUO_API_BASE_URL=${{ vars.GUOLINGUO_API_BASE_URL }}"
 
+      - name: Version APK filename
+        run: >-
+          cp build/app/outputs/flutter-apk/app-debug.apk
+          build/app/outputs/flutter-apk/Guolinguo-v0.3-Poco-X7.apk
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: guolinguo-poco-x7-debug
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          name: Guolinguo-v0.3-Poco-X7
+          path: build/app/outputs/flutter-apk/Guolinguo-v0.3-Poco-X7.apk
           if-no-files-found: error
