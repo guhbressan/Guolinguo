@@ -17,10 +17,38 @@ import 'package:guolinguo/features/progress/presentation/progress_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _printsDir = 'prints';
-const _fontsDir = '/home/box/sdk/flutter/bin/cache/artifacts/material_fonts';
+const _takeScreenshots = bool.fromEnvironment('SCREENSHOTS');
+const _fontFiles = [
+  'Roboto-Thin.ttf',
+  'Roboto-Light.ttf',
+  'Roboto-Regular.ttf',
+  'Roboto-Medium.ttf',
+  'Roboto-Bold.ttf',
+  'Roboto-Black.ttf',
+  'MaterialIcons-Regular.otf',
+];
 
-Future<ByteData> _fontBytes(String filename) async {
-  final bytes = await File('$_fontsDir/$filename').readAsBytes();
+/// Material fonts shipped with the Flutter SDK that is running this test.
+/// Prefers `FLUTTER_ROOT`, then the SDK that owns [Platform.resolvedExecutable].
+String? _materialFontsDir() {
+  final roots = <String>[];
+  final envRoot = Platform.environment['FLUTTER_ROOT'];
+  if (envRoot != null && envRoot.isNotEmpty) roots.add(envRoot);
+
+  final exe = Platform.resolvedExecutable.replaceAll('\\', '/');
+  const marker = '/bin/cache/dart-sdk/';
+  final index = exe.indexOf(marker);
+  if (index != -1) roots.add(exe.substring(0, index));
+
+  for (final root in roots) {
+    final dir = '${root.replaceAll('\\', '/')}/bin/cache/artifacts/material_fonts';
+    if (_fontFiles.every((file) => File('$dir/$file').existsSync())) return dir;
+  }
+  return null;
+}
+
+Future<ByteData> _fontBytes(String fontsDir, String filename) async {
+  final bytes = await File('$fontsDir/$filename').readAsBytes();
   return ByteData.sublistView(bytes);
 }
 
@@ -71,27 +99,23 @@ ThemeData _screenshotTheme() {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  final fontsDir = _materialFontsDir();
+  final canExport = _takeScreenshots && fontsDir != null;
 
   setUpAll(() async {
-    const files = [
-      'Roboto-Thin.ttf',
-      'Roboto-Light.ttf',
-      'Roboto-Regular.ttf',
-      'Roboto-Medium.ttf',
-      'Roboto-Bold.ttf',
-      'Roboto-Black.ttf',
-    ];
+    final dir = fontsDir;
+    if (!canExport || dir == null) return;
     // Widget tests force the default family to "Ahem". Register Roboto under
     // both names so button/AppBar labels are real glyphs, not boxes.
     for (final family in ['Roboto', 'Ahem']) {
       final loader = FontLoader(family);
-      for (final file in files) {
-        loader.addFont(_fontBytes(file));
+      for (final file in _fontFiles.where((name) => name.endsWith('.ttf'))) {
+        loader.addFont(_fontBytes(dir, file));
       }
       await loader.load();
     }
     final icons = FontLoader('MaterialIcons')
-      ..addFont(_fontBytes('MaterialIcons-Regular.otf'));
+      ..addFont(_fontBytes(dir, 'MaterialIcons-Regular.otf'));
     await icons.load();
     Directory(_printsDir).createSync(recursive: true);
   });
@@ -192,5 +216,5 @@ void main() {
       // Drain expected plugin / ListTile debug exceptions from widget tests.
       while (tester.takeException() != null) {}
     }
-  }, skip: !const bool.fromEnvironment('SCREENSHOTS'));
+  }, skip: !canExport);
 }
