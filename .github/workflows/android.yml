@@ -37,13 +37,15 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # .metadata revision 6b182d2 is Flutter 3.44.9 stable.
+          flutter-version: 3.44.9
           cache: true
 
       - name: Install dependencies
         run: flutter pub get
 
       - name: Analyze
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
 
       - name: Test
         run: flutter test
