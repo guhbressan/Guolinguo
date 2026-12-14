@@ -1,0 +1,6 @@
+# Copy to android/key.properties (gitignored) or /workspace/guolinguo-keys/key.properties.
+# Never commit real passwords or the .jks file.
+storePassword=REPLACE_ME
+keyPassword=REPLACE_ME
+keyAlias=upload
+storeFile=/absolute/path/to/upload-keystore.jks

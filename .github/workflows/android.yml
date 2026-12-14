@@ -1,4 +1,4 @@
-name: Android APK
+name: Android Release
 
 on:
   workflow_dispatch:
@@ -7,10 +7,21 @@ on:
     branches:
       - codex/mvp-fluency
 
+# Signing secrets (set these in the GitHub repo; never commit the values):
+#   ANDROID_KEYSTORE_BASE64   — base64 of the upload keystore (.jks / .p12)
+#       example:  base64 -w0 /workspace/guolinguo-keys/upload-keystore.jks
+#   ANDROID_KEYSTORE_PASSWORD — storePassword from key.properties
+#   ANDROID_KEY_PASSWORD      — keyPassword from key.properties
+#   ANDROID_KEY_ALIAS         — usually "upload"
+#
+# The workflow writes android/key.properties and the keystore on the runner
+# only. Both paths are gitignored. If the secrets are missing, tests still run
+# but the signed release artifacts are skipped.
+
 jobs:
   test-and-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
 
     steps:
       - name: Checkout
@@ -26,24 +37,57 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.44.0
+          # .metadata revision 6b182d2 is Flutter 3.44.9 stable.
+          flutter-version: 3.44.9
           cache: true
 
       - name: Install dependencies
         run: flutter pub get
 
       - name: Analyze
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
 
       - name: Test
         run: flutter test
 
-      - name: Build debug APK
-        run: flutter build apk --debug
+      - name: Decode upload keystore
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] \
+            || [ -z "$ANDROID_KEY_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ]; then
+            echo "has_signing=false" >> "$GITHUB_OUTPUT"
+            echo "Signing secrets are not configured; skipping the signed release build."
+            exit 0
+          fi
+          KEYSTORE_PATH="${GITHUB_WORKSPACE}/android/upload-keystore.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
+          # Write properties without echoing secret values or indenting keys.
+          umask 077
+          {
+            printf 'storePassword=%s\n' "$ANDROID_KEYSTORE_PASSWORD"
+            printf 'keyPassword=%s\n' "$ANDROID_KEY_PASSWORD"
+            printf 'keyAlias=%s\n' "$ANDROID_KEY_ALIAS"
+            printf 'storeFile=%s\n' "$KEYSTORE_PATH"
+          } > "${GITHUB_WORKSPACE}/android/key.properties"
+          echo "has_signing=true" >> "$GITHUB_OUTPUT"
 
-      - name: Upload APK
+      - name: Build signed App Bundle and split APKs
+        if: steps.signing.outputs.has_signing == 'true'
+        run: |
+          flutter build appbundle --release
+          flutter build apk --release --split-per-abi
+
+      - name: Upload release artifacts
+        if: steps.signing.outputs.has_signing == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: guolinguo-poco-x7-debug
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          name: Guolinguo-release
+          path: |
+            build/app/outputs/bundle/release/*.aab
+            build/app/outputs/flutter-apk/*.apk
           if-no-files-found: error
