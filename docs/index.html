@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guolinguo — prática oral de idiomas</title>
+<meta name="description" content="Guolinguo: app Android para praticar conversação em 10 idiomas com diálogos gerados por IA, áudio e avaliação da sua fala. / Android app to practice speaking in 10 languages.">
+<meta property="og:title" content="Guolinguo">
+<meta property="og:description" content="Practice speaking with AI-generated dialogues, audio and speech feedback.">
+<meta property="og:image" content="img/home.jpg">
+<style>
+:root{--bg:#f1efff;--ink:#16162a;--muted:#5d5d78;--brand:#5b5bd6;--accent:#f59e0b;--card:#fff}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+.wrap{max-width:1000px;margin:0 auto;padding:0 20px}
+header{display:flex;justify-content:space-between;align-items:center;padding:18px 0}
+.logo{font-weight:800;font-size:1.25rem;color:var(--brand)}
+.lang button{border:1px solid var(--brand);background:#fff;color:var(--brand);border-radius:999px;padding:6px 14px;font-weight:600;cursor:pointer}
+.lang button.on{background:var(--brand);color:#fff}
+.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:32px;align-items:center;padding:28px 0 48px}
+h1{font-size:clamp(2rem,5vw,3.2rem);line-height:1.1;margin:0 0 14px}
+.sub{font-size:1.15rem;color:var(--muted);margin:0 0 24px}
+.btn{display:inline-block;background:var(--brand);color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:12px;margin:0 8px 8px 0}
+.btn.alt{background:#fff;color:var(--brand);border:1px solid var(--brand)}
+.shot{width:100%;max-width:300px;border-radius:22px;box-shadow:0 18px 40px rgba(60,40,150,.25);justify-self:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;padding-bottom:40px}
+.card{background:var(--card);border-radius:16px;padding:20px;box-shadow:0 4px 14px rgba(60,40,150,.08)}
+.card h3{margin:0 0 6px;font-size:1.05rem}.card p{margin:0;color:var(--muted)}
+.shots{display:flex;gap:14px;overflow-x:auto;padding:4px 0 36px;scroll-snap-type:x mandatory}
+.shots img{height:440px;border-radius:16px;box-shadow:0 8px 24px rgba(60,40,150,.2);scroll-snap-align:start}
+h2{margin:0 0 14px}
+footer{padding:28px 0 48px;color:var(--muted);font-size:.92rem;border-top:1px solid #d9d6f5}
+footer a{color:var(--brand)}
+@media(max-width:720px){.hero{grid-template-columns:1fr}.shots img{height:360px}}
+[data-l]{display:none}
+html[lang="pt-BR"] [data-l="pt"],html[lang="en"] [data-l="en"]{display:revert}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="logo">Guolinguo</div>
+  <div class="lang"><button id="bpt" class="on">PT</button> <button id="ben">EN</button></div>
+</header>
+
+<section class="hero">
+  <div>
+    <h1 data-l="pt">Fale o idioma em voz alta, todos os dias.</h1>
+    <h1 data-l="en">Speak the language out loud, every day.</h1>
+    <p class="sub" data-l="pt">Descreva uma situação real, receba diálogos criados por IA, ouça, repita e veja como foi sua fala. Sem conta e sem anúncios.</p>
+    <p class="sub" data-l="en">Describe a real situation, get AI-generated dialogues, listen, repeat, and see how you did. No account, no ads.</p>
+    <a class="btn" href="https://github.com/guhbressan/Guolinguo" data-l="pt">Ver no GitHub</a>
+    <a class="btn" href="https://github.com/guhbressan/Guolinguo" data-l="en">View on GitHub</a>
+    <span class="btn alt" data-l="pt">Google Play: em breve</span>
+    <span class="btn alt" data-l="en">Google Play: coming soon</span>
+  </div>
+  <img class="shot" src="img/home.jpg" alt="Guolinguo">
+</section>
+
+<section class="grid">
+  <div class="card"><h3 data-l="pt">Diálogos por IA</h3><h3 data-l="en">AI dialogues</h3>
+    <p data-l="pt">Hostel, viagens, trabalho, negociação: você escolhe o contexto.</p>
+    <p data-l="en">Hostel, travel, work, negotiation: you pick the context.</p></div>
+  <div class="card"><h3 data-l="pt">Repetição guiada</h3><h3 data-l="en">Guided repetition</h3>
+    <p data-l="pt">Normal, devagar ou palavra por palavra, com avaliação da sua fala.</p>
+    <p data-l="en">Normal, slow or word by word, with feedback on what you said.</p></div>
+  <div class="card"><h3 data-l="pt">10 idiomas</h3><h3 data-l="en">10 languages</h3>
+    <p data-l="pt">Português, inglês, espanhol, francês, alemão, italiano, japonês, coreano, chinês e árabe.</p>
+    <p data-l="en">Portuguese, English, Spanish, French, German, Italian, Japanese, Korean, Chinese and Arabic.</p></div>
+  <div class="card"><h3 data-l="pt">Privado</h3><h3 data-l="en">Private</h3>
+    <p data-l="pt">Progresso só no seu aparelho. A chave de IA é sua e fica guardada com segurança.</p>
+    <p data-l="en">Progress stays on your device. The AI key is yours, stored securely.</p></div>
+</section>
+
+<h2 data-l="pt">Telas</h2><h2 data-l="en">Screens</h2>
+<div class="shots">
+  <img src="img/home.jpg" alt="Home" loading="lazy">
+  <img src="img/practice.jpg" alt="Practice" loading="lazy">
+  <img src="img/progress.jpg" alt="Progress" loading="lazy">
+  <img src="img/settings.jpg" alt="Settings" loading="lazy">
+</div>
+
+<footer>
+  <p data-l="pt">Por <strong>Gustavo Bressan</strong> · Bressan Labs · <a href="https://x.com/guhbressan2">@guhbressan2</a> · Licença MIT. Feito com ajuda de assistentes de IA (Claude, Codex, Grok).</p>
+  <p data-l="en">By <strong>Gustavo Bressan</strong> · Bressan Labs · <a href="https://x.com/guhbressan2">@guhbressan2</a> · MIT License. Built with AI assistants (Claude, Codex, Grok).</p>
+</footer>
+</div>
+<script>
+(function(){
+  var h=document.documentElement,p=document.getElementById('bpt'),e=document.getElementById('ben');
+  function set(l){h.lang=l;p.classList.toggle('on',l==='pt-BR');e.classList.toggle('on',l==='en');try{localStorage.setItem('l',l)}catch(x){}}
+  p.onclick=function(){set('pt-BR')};e.onclick=function(){set('en')};
+  var s;try{s=localStorage.getItem('l')}catch(x){}
+  set(s||((navigator.language||'').toLowerCase().indexOf('pt')===0?'pt-BR':'en'));
+})();
+</script>
+</body>
+</html>
